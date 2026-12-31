@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+// GitHub Actions 가 빌드 번호와 저장소 이름을 넣어 줌 (자동 업데이트에 사용)
+def gfVersionCode = (project.findProperty('gfVersionCode') ?: '1').toString().toInteger()
+def updateRepo = (project.findProperty('updateRepo') ?: '').toString()
+
+android {
+    namespace 'kr.golfforward'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'kr.golfforward'
+        minSdk 28
+        targetSdk 35
+        versionCode gfVersionCode
+        versionName "1.0.${gfVersionCode}"
+        buildConfigField 'String', 'UPDATE_REPO', "\"${updateRepo}\""
+    }
+
+    // 업데이트가 계속 설치되려면 항상 같은 서명이어야 해서 서명 파일을 저장소에 함께 둠
+    signingConfigs {
+        release {
+            storeFile file('release.keystore')
+            storePassword 'golfforward'
+            keyAlias 'golf'
+            keyPassword 'golfforward'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">골프예약 전달기</string>
+    <string name="a11y_desc">단톡방 알림을 아직 받지 못했을 때, 카카오톡 공유 화면에서 지정한 단톡방을 눌러 골프 예약 문자를 보내는 데만 사용합니다.</string>
+</resources>
