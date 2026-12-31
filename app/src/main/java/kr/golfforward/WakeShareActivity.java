@@ -38,7 +38,8 @@ public class WakeShareActivity extends Activity {
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_TEXT, text);
             send.setPackage(NotiListener.KAKAO);
-            send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            // 지난번 공유 화면이 남아 있으면 옛 내용이 나갈 수 있어서 항상 새로 연다
+            send.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(send);
         } catch (Exception e) {
             Prefs.log(this, "카톡 공유 화면 열기 실패: " + e.getClass().getSimpleName());

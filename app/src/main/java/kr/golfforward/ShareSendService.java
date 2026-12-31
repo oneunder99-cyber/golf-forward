@@ -1,7 +1,10 @@
 package kr.golfforward;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
+import android.graphics.Path;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,7 +27,6 @@ public class ShareSendService extends AccessibilityService {
 
     private static final String KAKAO = "com.kakao.talk";
     private static final long TIMEOUT_MS = 25_000;
-    private static final String[] CONFIRM_WORDS = {"확인", "보내기", "전송"};
 
     private static volatile ShareSendService running;
 
@@ -41,7 +43,7 @@ public class ShareSendService extends AccessibilityService {
         final Callback cb;
         int state = 0;          // 0: 방 고르기, 1: 확인 누르기, 2: 마무리
         long startedAt, stateAt;
-        int tabTries = 0, extraConfirms = 0;
+        int clicks = 0;
         boolean searched = false;
         Job(String room, String text, Callback cb) { this.room = room; this.text = text; this.cb = cb; }
     }
@@ -97,64 +99,77 @@ public class ShareSendService extends AccessibilityService {
     private void step(Job j) {
         long now = SystemClock.uptimeMillis();
         if (now - j.startedAt > TIMEOUT_MS) {
-            finish(j, false, "시간 초과");
+            finish(j, false, "시간 초과 (단계 " + j.state + ")");
             return;
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return;
         CharSequence pkg = root.getPackageName();
-        if (pkg == null || !KAKAO.contentEquals(pkg)) return;
+        boolean kakao = pkg != null && KAKAO.contentEquals(pkg);
+
+        if (j.state == 2) {
+            // '보내기'를 누른 뒤: 버튼이 화면에서 사라져야만 성공으로 본다
+            if (now - j.stateAt < 1200) return;
+            AccessibilityNodeInfo btn = kakao ? findSend(root) : null;
+            if (btn == null) {
+                finish(j, true, null);
+            } else if (j.clicks < 3 && now - j.stateAt > 2500) {
+                press(btn, j);
+                j.stateAt = now;
+            } else if (now - j.stateAt > 4000) {
+                finish(j, false, "'보내기'를 눌러도 화면이 그대로임");
+            }
+            return;
+        }
+        if (!kakao) return;
 
         if (j.state == 0) {
-            AccessibilityNodeInfo n = findExact(root, j.room);
+            AccessibilityNodeInfo n = findRoom(root, j.room);
             if (n != null && clickUp(n)) {
                 j.state = 1;
                 j.stateAt = now;
                 return;
             }
-            // 친구 목록이 먼저 보이면 '채팅' 탭으로
-            if (now - j.stateAt > 1500 && j.tabTries < 2) {
-                AccessibilityNodeInfo tab = findExact(root, "채팅");
-                if (tab != null) clickUp(tab);
-                j.tabTries++;
-                j.stateAt = now;
-                return;
-            }
-            // 그래도 안 보이면 검색창에 방 이름 입력
-            if (!j.searched && now - j.startedAt > 5000) {
+            // 목록에 바로 안 보이면 검색창에 방 이름 입력
+            if (!j.searched && now - j.stateAt > 2000) {
                 AccessibilityNodeInfo et = findEditText(root);
                 if (et != null) {
                     Bundle b = new Bundle();
                     b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, j.room);
-                    et.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+                    j.searched = et.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
                 }
-                j.searched = true;
-                j.stateAt = now;
             }
-        } else if (j.state == 1) {
-            if (now - j.stateAt < 400) return;
-            AccessibilityNodeInfo btn = findButton(root);
-            if (btn != null && clickUp(btn)) {
+            return;
+        }
+
+        // state 1: 방이 선택됐으니 '1 보내기' 버튼을 누른다
+        if (now - j.stateAt < 500) return;
+        AccessibilityNodeInfo btn = findSend(root);
+        if (btn != null) {
+            if (SendButton.count(label(btn)) > 1) {
+                finish(j, false, "방이 2개 이상 선택돼서 보내지 않음");
+                return;
+            }
+            if (press(btn, j)) {
                 j.state = 2;
                 j.stateAt = now;
                 return;
             }
-            // 방을 누르자마자 바로 보내지는 화면이면 확인 버튼이 없음
-            if (now - j.stateAt > 5000) {
-                Prefs.log(this, "확인 버튼 없이 마무리 (단톡방에 올라갔는지 한 번 확인해 주세요)");
-                finish(j, true, null);
-            }
-        } else {
-            if (now - j.stateAt < 1200) return;
-            AccessibilityNodeInfo btn = findButton(root);
-            if (btn != null && j.extraConfirms < 1) {   // 한 번 더 묻는 화면 대비
-                clickUp(btn);
-                j.extraConfirms++;
-                j.stateAt = now;
-                return;
-            }
-            finish(j, true, null);
         }
+        if (now - j.stateAt > 6000) finish(j, false, "'보내기' 버튼을 찾지 못함");
+    }
+
+    /** 일반 클릭, 안 되면 버튼 위치를 직접 터치 */
+    private boolean press(AccessibilityNodeInfo n, Job j) {
+        j.clicks++;
+        if (j.clicks == 1 && clickUp(n)) return true;
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        if (r.isEmpty()) return false;
+        Path p = new Path();
+        p.moveTo(r.centerX(), r.centerY());
+        return dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null);
     }
 
     private void finish(Job j, boolean ok, String reason) {
@@ -171,29 +186,37 @@ public class ShareSendService extends AccessibilityService {
 
     /* ---------- 화면 탐색 도구 ---------- */
 
-    private static AccessibilityNodeInfo findExact(AccessibilityNodeInfo root, String text) {
+    /** 방 이름과 똑같은 글자. 위쪽 폴더 탭과 이름이 겹칠 수 있어 가장 아래 것을 고른다. */
+    private static AccessibilityNodeInfo findRoom(AccessibilityNodeInfo root, String text) {
         List<AccessibilityNodeInfo> list = root.findAccessibilityNodeInfosByText(text);
         if (list == null) return null;
+        AccessibilityNodeInfo best = null;
         for (AccessibilityNodeInfo n : list) {
             if (n.isEditable()) continue;
-            if (same(n.getText(), text) || same(n.getContentDescription(), text)) return n;
+            if (!same(n.getText(), text) && !same(n.getContentDescription(), text)) continue;
+            if (best == null || top(n) > top(best)) best = n;
         }
-        return null;
+        return best;
+    }
+
+    private static int top(AccessibilityNodeInfo n) {
+        Rect r = new Rect();
+        n.getBoundsInScreen(r);
+        return r.top;
     }
 
     private static boolean same(CharSequence cs, String text) {
         return cs != null && cs.toString().trim().equals(text);
     }
 
-    private static AccessibilityNodeInfo findButton(AccessibilityNodeInfo root) {
+    /** '보내기' 버튼. 화면 가장 아래 것을 고른다. */
+    private static AccessibilityNodeInfo findSend(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo best = null;
         for (AccessibilityNodeInfo n : all(root)) {
-            String s = label(n);
-            if (s == null) continue;
-            for (String w : CONFIRM_WORDS) {
-                if (s.equals(w) || (s.startsWith(w) && s.length() <= w.length() + 4)) return n;
-            }
+            if (n.isEditable() || SendButton.count(label(n)) == SendButton.NOT_SEND) continue;
+            if (best == null || top(n) > top(best)) best = n;
         }
-        return null;
+        return best;
     }
 
     private static AccessibilityNodeInfo findEditText(AccessibilityNodeInfo root) {
@@ -239,6 +262,8 @@ public class ShareSendService extends AccessibilityService {
 
     private static String visibleTexts(AccessibilityNodeInfo root) {
         if (root == null) return "(화면 없음)";
+        CharSequence pkg = root.getPackageName();
+        if (pkg == null || !KAKAO.contentEquals(pkg)) return "(카톡이 아닌 화면: " + pkg + ")";
         StringBuilder sb = new StringBuilder();
         sb.append('[').append(root.getPackageName()).append("] ");
         int count = 0;

@@ -37,6 +37,7 @@ public class NotiListener extends NotificationListenerService {
 
     private Forwarder fw;
     private ContentObserver smsObserver;
+    private boolean loggedNoRoom = false;
 
     // 문자함에서 못 읽었을 때 쓰는 알림 글자 (작업 스레드에서만 사용)
     private String smsFallback;
@@ -112,7 +113,13 @@ public class NotiListener extends NotificationListenerService {
         boolean group = KakaoNoti.isGroup(ex);
         String target = Prefs.room(this);
 
-        if (group) Prefs.noteRoom(this, room);
+        if (group) {
+            Prefs.noteRoom(this, room);
+            if (room == null && !loggedNoRoom) {
+                loggedNoRoom = true;
+                Prefs.log(this, "단톡방 알림에 방 이름이 없음 (" + KakaoNoti.describe(ex) + ")");
+            }
+        }
 
         if (room != null && !target.isEmpty() && room.equals(target)) {
             Notification.Action reply = KakaoNoti.replyAction(n);

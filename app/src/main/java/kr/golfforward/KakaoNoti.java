@@ -65,7 +65,22 @@ final class KakaoNoti {
         if (conv != null) return conv;
         String sub = str(ex, Notification.EXTRA_SUB_TEXT);
         if (sub != null) return sub;
+        String sum = str(ex, Notification.EXTRA_SUMMARY_TEXT);
+        if (sum != null) return sum;
+        String hidden = str(ex, "android.hiddenConversationTitle");
+        if (hidden != null) return hidden;
+        // 단톡방인데 방 이름이 없으면 제목은 '보낸 사람'이다. 방 이름으로 쓰면 엉뚱한 방으로 나갈 수 있다.
+        if (ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return null;
         return str(ex, Notification.EXTRA_TITLE);
+    }
+
+    /** 방 이름을 못 찾을 때 원인 확인용. 메시지 본문은 넣지 않는다. */
+    static String describe(Bundle ex) {
+        return "제목=" + str(ex, Notification.EXTRA_TITLE)
+                + ", 대화=" + str(ex, Notification.EXTRA_CONVERSATION_TITLE)
+                + ", 부제=" + str(ex, Notification.EXTRA_SUB_TEXT)
+                + ", 요약=" + str(ex, Notification.EXTRA_SUMMARY_TEXT)
+                + ", 단톡=" + ex.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false);
     }
 
     /** 단톡방(여러 명) 알림인지 */
