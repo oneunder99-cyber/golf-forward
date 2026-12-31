@@ -10,6 +10,8 @@ public class SendButtonTest {
         assertEquals((Object) 1, SendButton.count("1보내기"));
         assertEquals((Object) 2, SendButton.count("2 보내기"));
         assertEquals((Object) 1, SendButton.count("보내기 1"));
+        assertEquals((Object) 1, SendButton.count("1\u00A0보내기"));
+        assertEquals((Object) 1, SendButton.count("1\n보내기"));
     }
     @Test public void withoutCount() {
         assertEquals((Object) 0, SendButton.count("보내기"));

@@ -2,7 +2,10 @@ package kr.golfforward;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.app.NotificationManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -69,6 +72,9 @@ public class MainActivity extends Activity {
         TextView title = text("골프예약 전달기", 22, true);
         root.addView(title);
         root.addView(text("버전 " + BuildConfig.VERSION_NAME, 13, false));
+
+        root.addView(button("🛠 오류 보내기 (Claude)", v -> sendReport()));
+        root.addView(hint("누르면 오류 정보가 복사되고 Claude 앱이 열려요. 대화창에 붙여넣고 보내세요."));
 
         // 상태
         section("작동 상태");
@@ -169,7 +175,7 @@ public class MainActivity extends Activity {
 
         // 업데이트
         section("업데이트");
-        root.addView(hint("6시간마다 새 버전을 자동으로 확인해서 설치해요."));
+        root.addView(hint("30분마다 새 버전을 자동으로 확인해서 설치해요."));
         root.addView(button("지금 업데이트 확인", v -> {
             Updater.check(this, true);
             toast("확인 중… 최근 기록을 보세요");
@@ -204,6 +210,44 @@ public class MainActivity extends Activity {
             NotiListener.onSmsPermissionGranted();
         }
         refreshStatus();
+    }
+
+    /* ---------- 오류 보내기 ---------- */
+
+    private void sendReport() {
+        ClipboardManager cm = getSystemService(ClipboardManager.class);
+        cm.setPrimaryClip(ClipData.newPlainText("오류 보고", report()));
+        toast("복사했어요. Claude 대화창에 붙여넣으세요");
+        Intent open = getPackageManager().getLaunchIntentForPackage("com.anthropic.claude");
+        if (open == null) open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://claude.ai/recents"));
+        try { startActivity(open); } catch (Exception e) { toast("Claude를 직접 열어 붙여넣어 주세요"); }
+    }
+
+    private String report() {
+        String kakao;
+        try { kakao = getPackageManager().getPackageInfo(NotiListener.KAKAO, 0).versionName; }
+        catch (Exception e) { kakao = "확인 안 됨"; }
+        PowerManager pm = getSystemService(PowerManager.class);
+        KeyguardManager km = getSystemService(KeyguardManager.class);
+        String room = Prefs.room(this);
+        StringBuilder sb = new StringBuilder();
+        sb.append("[골프예약 전달기 오류 보고] 원인을 찾아 고치고 새 버전을 올려줘. (GitHub: ")
+                .append(BuildConfig.UPDATE_REPO).append(")\n");
+        sb.append("앱 ").append(BuildConfig.VERSION_NAME).append(" / ").append(Build.MODEL)
+                .append(" / 안드로이드 ").append(Build.VERSION.RELEASE).append(" / 카톡 ").append(kakao).append('\n');
+        sb.append("켜짐=").append(Prefs.enabled(this)).append(", 감시=").append(NotiListener.isRunning())
+                .append(", 접근성 설정=").append(accessibilityEnabled()).append(", 접근성 작동=").append(ShareSendService.isRunning())
+                .append(", 문자권한=").append(SmsReader.hasPermission(this))
+                .append(", 배터리예외=").append(pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()))
+                .append(", 설치허용=").append(getPackageManager().canRequestPackageInstalls())
+                .append(", 화면잠금=").append(km != null && km.isKeyguardSecure()).append('\n');
+        sb.append("단톡방='").append(room).append("', 빠른전송=").append(KakaoNoti.hasSession(room))
+                .append(", 대기=").append(Prefs.queueSize(this)).append("건\n\n[최근 기록]\n");
+        List<String> logs = Prefs.logs(this);
+        for (int i = 0; i < Math.min(logs.size(), 40); i++) sb.append(logs.get(i)).append('\n');
+        String screen = Prefs.lastScreen(this);
+        if (!screen.isEmpty()) sb.append("\n[마지막 실패 때 카톡 화면 구조]\n").append(screen);
+        return sb.toString();
     }
 
     /* ---------- 새로고침 ---------- */

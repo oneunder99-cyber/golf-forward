@@ -51,6 +51,9 @@ final class Prefs {
     static long getLong(Context c, String key, long def) { return sp(c).getLong(key, def); }
     static void putLong(Context c, String key, long v) { sp(c).edit().putLong(key, v).apply(); }
 
+    static String lastScreen(Context c) { return sp(c).getString("lastScreen", ""); }
+    static void setLastScreen(Context c, String v) { sp(c).edit().putString("lastScreen", v).apply(); }
+
     /* ---------- 기록 ---------- */
 
     static synchronized void log(Context c, String msg) {

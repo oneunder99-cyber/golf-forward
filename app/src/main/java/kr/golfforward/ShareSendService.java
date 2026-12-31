@@ -110,7 +110,7 @@ public class ShareSendService extends AccessibilityService {
         if (j.state == 2) {
             // '보내기'를 누른 뒤: 버튼이 화면에서 사라져야만 성공으로 본다
             if (now - j.stateAt < 1200) return;
-            AccessibilityNodeInfo btn = kakao ? findSend(root) : null;
+            AccessibilityNodeInfo btn = kakao ? findSendOrBottom(root) : null;
             if (btn == null) {
                 finish(j, true, null);
             } else if (j.clicks < 3 && now - j.stateAt > 2500) {
@@ -144,7 +144,7 @@ public class ShareSendService extends AccessibilityService {
 
         // state 1: 방이 선택됐으니 '1 보내기' 버튼을 누른다
         if (now - j.stateAt < 500) return;
-        AccessibilityNodeInfo btn = findSend(root);
+        AccessibilityNodeInfo btn = findSendOrBottom(root);
         if (btn != null) {
             if (SendButton.count(label(btn)) > 1) {
                 finish(j, false, "방이 2개 이상 선택돼서 보내지 않음");
@@ -176,7 +176,8 @@ public class ShareSendService extends AccessibilityService {
         if (job != j) return;
         if (!ok) {
             AccessibilityNodeInfo root = getRootInActiveWindow();
-            Prefs.log(this, "공유 방식 실패 원인: " + reason + " / 화면 글자: " + visibleTexts(root));
+Prefs.log(this, "공유 방식 실패 원인: " + reason);
+            Prefs.setLastScreen(this, Prefs.stamp() + " " + reason + "\n" + structure(root, j.room));
         }
         job = null;
         main.removeCallbacks(tick);
@@ -219,6 +220,58 @@ public class ShareSendService extends AccessibilityService {
         return best;
     }
 
+    /** 글자로 못 찾으면: 메시지 입력칸보다 아래에 있는, 화면 폭 60% 이상의 누를 수 있는 버튼 */
+    private static AccessibilityNodeInfo findSendOrBottom(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo byLabel = findSend(root);
+        if (byLabel != null) return byLabel;
+        Rect screen = new Rect(), r = new Rect();
+        root.getBoundsInScreen(screen);
+        List<AccessibilityNodeInfo> nodes = all(root);
+        int inputs = 0, inputBottom = 0;
+        for (AccessibilityNodeInfo n : nodes) {
+            if (!n.isEditable()) continue;
+            n.getBoundsInScreen(r);
+            inputs++;
+            inputBottom = Math.max(inputBottom, r.bottom);
+        }
+        // 검색칸과 메시지칸이 둘 다 보일 때(= 방을 고른 공유 화면)만 사용
+        if (inputs < 2) return null;
+        AccessibilityNodeInfo best = null;
+        for (AccessibilityNodeInfo n : nodes) {
+            if (n.isEditable() || !n.isClickable() || !n.isEnabled()) continue;
+            n.getBoundsInScreen(r);
+            if (r.top < inputBottom || r.width() < screen.width() * 0.6) continue;
+            if (best == null || r.top > top(best)) best = n;
+        }
+        return best;
+    }
+
+    /** 오류 보고용 화면 구조. 대화 내용이 새지 않게 방 이름·버튼 말고는 글자 수만 남긴다. */
+    private static String structure(AccessibilityNodeInfo root, String room) {
+        if (root == null) return "(화면 없음)";
+        CharSequence pkg = root.getPackageName();
+        if (pkg == null || !KAKAO.contentEquals(pkg)) return "(카톡이 아닌 화면: " + pkg + ")";
+        StringBuilder sb = new StringBuilder();
+        Rect r = new Rect();
+        for (AccessibilityNodeInfo n : all(root)) {
+            String s = label(n);
+            if (s == null && !n.isClickable() && !n.isEditable()) continue;
+            n.getBoundsInScreen(r);
+            String cls = String.valueOf(n.getClassName());
+            sb.append(cls.substring(cls.lastIndexOf('.') + 1)).append(' ');
+            if (s != null) {
+                boolean show = s.equals(room) || (s.length() <= 12 && (s.contains("보내") || s.contains("전송") || s.contains("확인")));
+                sb.append(show ? "\"" + s + "\"" : "글자" + s.length()).append(' ');
+            }
+            if (n.isClickable()) sb.append("클릭 ");
+            if (n.isEditable()) sb.append("입력 ");
+            if (!n.isEnabled()) sb.append("비활성 ");
+            sb.append(r.left).append(',').append(r.top).append('-').append(r.right).append(',').append(r.bottom).append('\n');
+            if (sb.length() > 6000) break;
+        }
+        return sb.toString();
+    }
+
     private static AccessibilityNodeInfo findEditText(AccessibilityNodeInfo root) {
         for (AccessibilityNodeInfo n : all(root)) {
             CharSequence cls = n.getClassName();
@@ -249,7 +302,7 @@ public class ShareSendService extends AccessibilityService {
         if (root == null) return out;
         ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
         q.add(root);
-        while (!q.isEmpty() && out.size() < 600) {
+        while (!q.isEmpty() && out.size() < 2000) {
             AccessibilityNodeInfo n = q.poll();
             out.add(n);
             for (int i = 0; i < n.getChildCount(); i++) {
@@ -258,22 +311,5 @@ public class ShareSendService extends AccessibilityService {
             }
         }
         return out;
-    }
-
-    private static String visibleTexts(AccessibilityNodeInfo root) {
-        if (root == null) return "(화면 없음)";
-        CharSequence pkg = root.getPackageName();
-        if (pkg == null || !KAKAO.contentEquals(pkg)) return "(카톡이 아닌 화면: " + pkg + ")";
-        StringBuilder sb = new StringBuilder();
-        sb.append('[').append(root.getPackageName()).append("] ");
-        int count = 0;
-        for (AccessibilityNodeInfo n : all(root)) {
-            String s = label(n);
-            if (s == null) continue;
-            if (s.length() > 20) s = s.substring(0, 20) + "…";
-            sb.append(s).append(" | ");
-            if (++count >= 30) break;
-        }
-        return sb.toString();
     }
 }

@@ -28,7 +28,7 @@ final class Forwarder {
     }
 
     private static final long LOOP_MS = 60_000;
-    private static final long UPDATE_EVERY_MS = 6L * 60 * 60 * 1000;
+    private static final long UPDATE_EVERY_MS = 30L * 60 * 1000;
     private static final long WAIT_LOG_EVERY_MS = 10L * 60 * 1000;
 
     private final Context ctx;
@@ -55,7 +55,7 @@ final class Forwarder {
         @Override public void run() {
             processNow();
             long now = System.currentTimeMillis();
-            if (now - lastUpdateCheckAt > UPDATE_EVERY_MS) {
+            if (!shareBusy && Prefs.queueSize(ctx) == 0 && now - lastUpdateCheckAt > UPDATE_EVERY_MS) {
                 lastUpdateCheckAt = now;
                 Updater.check(ctx, false);
             }

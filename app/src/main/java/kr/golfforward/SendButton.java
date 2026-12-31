@@ -17,7 +17,7 @@ final class SendButton {
     /** 보내기 버튼이 아니면 -1, 숫자가 없으면 0, 있으면 선택된 방 개수 */
     static int count(String label) {
         if (label == null) return NOT_SEND;
-        Matcher m = P.matcher(label.trim());
+        Matcher m = P.matcher(label.replaceAll("[\\s\\u00A0\\u200B-\\u200F\\uFEFF]+", " ").trim());
         if (!m.matches()) return NOT_SEND;
         String n = m.group(1) != null ? m.group(1) : m.group(2);
         if (n == null) return 0;

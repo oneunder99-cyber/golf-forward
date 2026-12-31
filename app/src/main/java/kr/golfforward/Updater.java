@@ -62,6 +62,13 @@ final class Updater {
             return;
         }
 
+        // 자동 확인일 때 같은 버전 설치 창을 6시간 안에 또 띄우지 않음
+        long now = System.currentTimeMillis();
+        if (!manual && Prefs.getLong(c, "promptVer", 0) == latest
+                && now - Prefs.getLong(c, "promptAt", 0) < 6L * 60 * 60 * 1000) return;
+        Prefs.putLong(c, "promptVer", latest);
+        Prefs.putLong(c, "promptAt", now);
+
         String apkUrl = null;
         JSONArray assets = rel.optJSONArray("assets");
         for (int i = 0; assets != null && i < assets.length(); i++) {
