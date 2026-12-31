@@ -172,7 +172,15 @@ public class MainActivity extends Activity {
         root.addView(hint("6시간마다 새 버전을 자동으로 확인해서 설치해요."));
         root.addView(button("지금 업데이트 확인", v -> {
             Updater.check(this, true);
-            toast("확인 중… 아래 기록을 보세요");
+            toast("확인 중… 최근 기록을 보세요");
+        }));
+        root.addView(hint("자동 설치가 안 되면 아래 버튼으로 받아서 설치하세요. 설정은 그대로 남아요."));
+        root.addView(button("브라우저로 받아서 설치", v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Updater.directUrl())));
+            } catch (Exception e) {
+                toast("브라우저를 열 수 없어요");
+            }
         }));
     }
 

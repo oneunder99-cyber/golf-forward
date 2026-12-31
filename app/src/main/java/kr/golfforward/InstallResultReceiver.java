@@ -28,7 +28,13 @@ public class InstallResultReceiver extends BroadcastReceiver {
         } else if (status == PackageInstaller.STATUS_SUCCESS) {
             Prefs.log(c, "✅ 업데이트 설치 완료");
         } else {
-            Prefs.log(c, "❌ 업데이트 설치 실패: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            String msg = String.valueOf(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            if (msg.contains("Session destroyed")) return;   // 우리가 정리한 이전 설치 작업
+            if (msg.contains("Session files in use") && Updater.retryInstall(c)) {
+                Prefs.log(c, "폰이 설치 파일을 검사 중이라 잠시 뒤 다시 설치해요");
+                return;
+            }
+            Prefs.log(c, "❌ 업데이트 설치 실패 → [브라우저로 받아서 설치]를 눌러 주세요 (" + msg + ")");
         }
     }
 

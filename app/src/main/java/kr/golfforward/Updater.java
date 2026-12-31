@@ -76,7 +76,30 @@ final class Updater {
         Prefs.log(c, "새 버전 1.0." + latest + " 내려받는 중");
         File apk = new File(c.getCacheDir(), "update.apk");
         download(apkUrl, apk);
+        Prefs.putLong(c, "updateTry", 0);
         install(c, apk);
+    }
+
+    /** 브라우저로 직접 받을 수 있는 최신 APK 주소 */
+    static String directUrl() {
+        return "https://github.com/" + BuildConfig.UPDATE_REPO + "/releases/latest/download/golf-forward.apk";
+    }
+
+    /** 폰이 설치 파일을 붙잡고 있어 실패했을 때, 받아 둔 파일로 다시 설치. 더 시도하지 않으면 false */
+    static boolean retryInstall(final Context ctx) {
+        final Context c = ctx.getApplicationContext();
+        final File apk = new File(c.getCacheDir(), "update.apk");
+        long tries = Prefs.getLong(c, "updateTry", 0);
+        if (tries >= 2 || !apk.exists()) return false;
+        Prefs.putLong(c, "updateTry", tries + 1);
+        Forwarder.get(c).worker().postDelayed(() -> {
+            try {
+                install(c, apk);
+            } catch (Exception e) {
+                Prefs.log(c, "업데이트 재시도 실패: " + e.getClass().getSimpleName());
+            }
+        }, tries == 0 ? 5_000 : 15_000);
+        return true;
     }
 
     private static int parseBuild(String tag) {
@@ -123,6 +146,10 @@ final class Updater {
 
     private static void install(Context c, File apk) throws Exception {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+        // 끝나지 않은 이전 설치 작업이 남아 있으면 새 설치와 충돌하므로 먼저 정리
+        for (PackageInstaller.SessionInfo old : pi.getMySessions()) {
+            try { pi.abandonSession(old.getSessionId()); } catch (Exception ignored) {}
+        }
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(c.getPackageName());
